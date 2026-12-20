@@ -42,8 +42,7 @@ defineProps<{ view: StateView }>()
         Счёт ещё не сформирован
       </div>
 
-      <p v-if="view.invoice.available" class="summary__file">{{ invoiceFileName }}</p>
-      <p v-else class="summary__reason">{{ view.invoice.unavailableReason }}</p>
+      <p v-if="!view.invoice.available" class="summary__reason">{{ view.invoice.unavailableReason }}</p>
     </div>
   </section>
 </template>
