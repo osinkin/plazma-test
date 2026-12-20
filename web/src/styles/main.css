@@ -470,11 +470,6 @@ input {
   color: var(--text);
 }
 
-/* Пропущенное согласование выглядит как пройденный этап, но остаётся курсивом. */
-.stepper__item--skipped .stepper__title {
-  font-style: italic;
-}
-
 /* В отменённой заявке этот этап так и не был пройден — показываем его серым. */
 .stepper--cancelled .stepper__item--skipped::before {
   background: var(--line);
