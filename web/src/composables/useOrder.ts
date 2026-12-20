@@ -22,8 +22,10 @@ function readStateFromUrl(): StateId {
  */
 export function useOrder() {
   const stateId = ref<StateId>(readStateFromUrl())
+  // Момент открытия страницы — дата создания заявки и якорь для всех сроков.
+  const now = new Date()
   const model = ref<OrderModel>(getFixtureModel(stateId.value))
-  const view = computed(() => getStateView(stateId.value, model.value))
+  const view = computed(() => getStateView(stateId.value, model.value, now))
   /** Меняется при каждом переключении демо-состояния, чтобы сбросить несохранённые вводы. */
   const resetToken = ref(0)
 

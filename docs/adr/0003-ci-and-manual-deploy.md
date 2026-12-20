@@ -8,7 +8,7 @@
 
 **Decision.**
 - **CI (`.github/workflows/ci.yml`)** на каждый push в `main`, pull request и
-  `workflow_dispatch`: `npm ci`, `npm test` (91 тест Vitest), `npm run build`
+  `workflow_dispatch`: `npm ci`, `npm test` (99 тестов Vitest), `npm run build`
   (`vue-tsc --noEmit && vite build`), выгрузка `web/dist` артефактом. Секреты и
   доступы к хостингу не используются.
 - **Релиз (`.github/workflows/release.yml`)** на тег `v*` и `workflow_dispatch`:

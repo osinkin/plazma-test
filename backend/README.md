@@ -56,7 +56,7 @@ erDiagram
         string number
         int totalKopecks
         datetime issuedAt
-        datetime payUntil "issuedAt + 24 часа"
+        datetime payUntil "issuedAt + 48 часов"
         string fileKey "закрытый путь к PDF"
     }
     PAYMENT {
@@ -81,9 +81,9 @@ erDiagram
   при выполнении условия формирования (раздел 2). Перевыставления и второго счёта нет:
   после выставления состав заявки заморожен.
 - **Цены и срок оплаты фиксируются счётом.** `issuedAt` — момент фиксации цены,
-  `payUntil = issuedAt + 24 часа`. В прототипе цены фиксируются раньше, в момент
-  завершения подбора (20.12 10:40), и действуют до выставления счёта; счёт фиксирует
-  их окончательно и даёт 24 часа на оплату (до 21.12 11:30).
+  `payUntil = issuedAt + 48 часов`. В прототипе цена подобранной позиции фиксируется
+  на 24 часа в момент открытия страницы и действует до выставления счёта; счёт
+  фиксирует цены окончательно и даёт 48 часов на оплату.
 - **Оплата — отдельная сущность.** `Payment` появляется только по факту подтверждённой
   оплаты (банковская выписка/сверка), а не по нажатию покупателя. `PaymentStatus`
   (`not_issued → awaiting → paid`) живёт на счёте и остаётся отдельной осью от статуса
@@ -167,7 +167,7 @@ erDiagram
 | Отметить «не удалось подобрать» | позиция → `not_found`, `approvalRequired = true` |
 | Предложить замену / изменить количество | позиция → `replacement`, заполняются предложение и количество, `approvalRequired = true` |
 | Удалить по согласованию | позиция → `removed_by_manager` |
-| Сформировать счёт | только при `canFormInvoice()`; создаётся единственный `Invoice` с `payUntil = now + 24 ч`, статус → `invoice_issued` |
+| Сформировать счёт | только при `canFormInvoice()`; создаётся единственный `Invoice` с `payUntil = now + 48 ч`, статус → `invoice_issued` |
 | Подтвердить оплату | создаётся `Payment`, статус → `paid` |
 | Отгрузить | `shippedAt = now`, статус → `shipped` |
 | Закрыть | `closedAt = now`, статус → `closed` |
@@ -196,7 +196,7 @@ erDiagram
   "number": "853933",
   "status": "approval",
   "payment": { "status": "not_issued" },
-  "pricesValidUntil": "2026-12-21T10:40:00+03:00",
+  "pricesValidUntil": "2026-12-19T09:15:00+03:00",
   "actionRequired": {
     "kind": "approve_items",
     "itemIds": [10],
@@ -244,8 +244,8 @@ erDiagram
   "number": "DEMO-853933",
   "url": "/api/orders/853933/invoice",
   "totalKopecks": 13178600,
-  "issuedAt": "2026-12-20T11:30:00+03:00",
-  "payUntil": "2026-12-21T11:30:00+03:00"
+  "issuedAt": "2026-12-18T09:15:00+03:00",
+  "payUntil": "2026-12-20T09:15:00+03:00"
 }
 ```
 

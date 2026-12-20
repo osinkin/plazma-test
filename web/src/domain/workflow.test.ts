@@ -7,7 +7,6 @@ import {
   countMatched,
   deriveOrderStatus,
   describeItemChange,
-  formatShippingEta,
   isDeleted,
   isEditableOrderStatus,
   isQuantityEditable,
@@ -56,14 +55,6 @@ describe('справочники статусов', () => {
     expect(isQuantityEditable('not_found')).toBe(true)
     expect(isQuantityEditable('replacement')).toBe(false)
     expect(isQuantityEditable('matched')).toBe(false)
-  })
-
-  it('сокращает срок отгрузки для колонки таблицы', () => {
-    expect(formatShippingEta('2-3 рабочих дня после оплаты')).toBe('2–3 р. дня')
-    expect(formatShippingEta('2–3 рабочих дня после оплаты')).toBe('2–3 р. дня')
-    expect(formatShippingEta('5-7 рабочих дней после оплаты')).toBe('5–7 р. дней')
-    expect(formatShippingEta(null)).toBeNull()
-    expect(formatShippingEta('уточняется')).toBe('уточняется')
   })
 
   it('редактировать заявку можно только до выставления счёта', () => {

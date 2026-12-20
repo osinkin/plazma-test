@@ -8,7 +8,25 @@ import {
   STATE_IDS,
   type StateId,
 } from './states'
+import {
+  addHours,
+  formatDateLong,
+  formatDayMonth,
+  formatDayMonthTime,
+  formatShortDateTime,
+} from './time'
 import { applyAction, deriveOrderStatus, sumMatchedTotals } from './workflow'
+
+// Фиксированный момент открытия страницы для тестов: среда, 18 марта 2026, 09:15.
+const NOW = new Date(2026, 2, 18, 9, 15)
+const PRICE_UNTIL = formatDayMonthTime(addHours(NOW, 24))
+const PAY_UNTIL = formatDayMonthTime(addHours(NOW, 48))
+const TODAY = formatDayMonth(NOW)
+const TODAY_TIME = formatDayMonthTime(NOW)
+
+function viewOf(id: StateId, model = getFixtureModel(id)) {
+  return getStateView(id, model, NOW)
+}
 
 const EXPECTED_ORDER_STATUS: Record<StateId, string> = {
   new: 'new',
@@ -36,7 +54,7 @@ const EXPECTED_ACTIVE_STAGE: Record<StateId, number> = {
   cancelled: 7,
 }
 
-function activeIndex(view: ReturnType<typeof getStateView>): number {
+function activeIndex(view: ReturnType<typeof viewOf>): number {
   return view.stages.findIndex((stage) => stage.active)
 }
 
@@ -76,7 +94,7 @@ describe('демо-состояния', () => {
     const status = deriveOrderStatus(fixture.items, fixture.flags)
 
     expect(status).toBe(EXPECTED_ORDER_STATUS[id])
-    expect(getStateView(id).orderStatus).toBe(status)
+    expect(viewOf(id).orderStatus).toBe(status)
   })
 
   it('состав позиций в фикстурах соответствует статусу', () => {
@@ -128,10 +146,10 @@ describe('демо-состояния', () => {
 
 describe('шкала из 8 статусов', () => {
   it.each(STATE_IDS)('%s: ровно один активный этап на своей позиции', (id) => {
-    const { stages } = getStateView(id)
+    const { stages } = viewOf(id)
 
     expect(stages).toHaveLength(8)
-    expect(activeIndex(getStateView(id))).toBe(EXPECTED_ACTIVE_STAGE[id])
+    expect(activeIndex(viewOf(id))).toBe(EXPECTED_ACTIVE_STAGE[id])
     expect(stages.filter((stage) => stage.active)).toHaveLength(1)
 
     for (const stage of stages) {
@@ -143,7 +161,7 @@ describe('шкала из 8 статусов', () => {
   })
 
   it('первые этапы подписаны как в процессе, финальный — по исходу', () => {
-    const stages = getStateView('in_progress').stages
+    const stages = viewOf('in_progress').stages
     expect(stages.map((stage) => stage.title)).toEqual([
       'Новая',
       'В работе',
@@ -155,15 +173,16 @@ describe('шкала из 8 статусов', () => {
       'Закрыта',
     ])
 
-    expect(getStateView('in_progress').stages[0].meta).toBe('20.12, 09:15')
-    expect(getStateView('in_progress').stages[1].meta).toBe('20 декабря')
+    expect(viewOf('in_progress').createdLabel).toBe(formatDateLong(NOW))
+    expect(viewOf('in_progress').stages[0].meta).toBe(formatShortDateTime(NOW))
+    expect(viewOf('in_progress').stages[1].meta).toBe(TODAY)
+    expect(viewOf('closed').stages[7].meta).toBe(TODAY)
 
-    const closed = getStateView('closed').stages
+    const closed = viewOf('closed').stages
     expect(closed[7].title).toBe('Закрыта')
-    expect(closed[7].meta).toBe('30 декабря')
     expect(closed[7].active).toBe(true)
 
-    const cancelled = getStateView('cancelled').stages
+    const cancelled = viewOf('cancelled').stages
     expect(cancelled[7].title).toBe('Отменена')
     expect(cancelled[7].active).toBe(true)
     expect(cancelled[7].danger).toBe(true)
@@ -172,7 +191,7 @@ describe('шкала из 8 статусов', () => {
 
   it('без проблем со стороны поставщика согласование помечается «не требовалось»', () => {
     const skipped = (['invoice_forming', 'invoice_issued', 'paid', 'shipped', 'closed', 'cancelled'] as const).map(
-      (id) => getStateView(id).stages[2],
+      (id) => viewOf(id).stages[2],
     )
 
     for (const stage of skipped) {
@@ -182,17 +201,17 @@ describe('шкала из 8 статусов', () => {
     }
 
     for (const id of ['new', 'in_progress', 'approval_failed', 'approval_replacement'] as const) {
-      const stage = getStateView(id).stages[2]
+      const stage = viewOf(id).stages[2]
       expect(stage.skipped).toBe(false)
       expect(stage.meta).not.toBe('не требовалось')
     }
 
-    expect(getStateView('approval_failed').stages[2].meta).toBe('ваше решение')
-    expect(getStateView('invoice_issued').stages[1].done).toBe(true)
-    expect(getStateView('invoice_issued').stages[3].done).toBe(true)
-    expect(getStateView('invoice_issued').stages[4].active).toBe(true)
-    expect(getStateView('paid').stages[5].meta).toBe('20.12, 12:20')
-    expect(getStateView('closed').stages[6].done).toBe(true)
+    expect(viewOf('approval_failed').stages[2].meta).toBe('ваше решение')
+    expect(viewOf('invoice_issued').stages[1].done).toBe(true)
+    expect(viewOf('invoice_issued').stages[3].done).toBe(true)
+    expect(viewOf('invoice_issued').stages[4].active).toBe(true)
+    expect(viewOf('paid').stages[5].meta).toBe(TODAY)
+    expect(viewOf('closed').stages[6].done).toBe(true)
   })
 
   it('после согласования этап «Согласование» остаётся пройденным', () => {
@@ -200,29 +219,29 @@ describe('шкала из 8 статусов', () => {
       type: 'accept_replacement',
       itemId: 10,
     })
-    const view = getStateView('approval_replacement', accepted)
+    const view = viewOf('approval_replacement', accepted)
 
     expect(activeIndex(view)).toBe(3)
     expect(view.stages[2].done).toBe(true)
     expect(view.stages[2].skipped).toBe(false)
-    expect(view.stages[2].meta).toBe('20 декабря')
+    expect(view.stages[2].meta).toBe(TODAY)
     expect(view.stages[3].active).toBe(true)
   })
 })
 
 describe('счёт, оплата и итог в состояниях', () => {
   it('счёт доступен только после выставления — в четырёх состояниях', () => {
-    const available = STATE_IDS.filter((id) => getStateView(id).invoice.available)
+    const available = STATE_IDS.filter((id) => viewOf(id).invoice.available)
 
     expect(available).toEqual(['invoice_issued', 'paid', 'shipped', 'closed'])
 
     for (const id of STATE_IDS) {
-      const view = getStateView(id)
+      const view = viewOf(id)
       expect(Boolean(view.invoice.unavailableReason)).toBe(!view.invoice.available)
     }
 
-    expect(getStateView('cancelled').invoice.unavailableReason).toContain('отменена')
-    expect(getStateView('approval_failed').invoice.unavailableReason).toContain('согласуйте')
+    expect(viewOf('cancelled').invoice.unavailableReason).toContain('отменена')
+    expect(viewOf('approval_failed').invoice.unavailableReason).toContain('согласуйте')
   })
 
   it('статус оплаты — отдельная ось от статуса заявки', () => {
@@ -240,7 +259,7 @@ describe('счёт, оплата и итог в состояниях', () => {
     } as const
 
     for (const id of STATE_IDS) {
-      const { payment } = getStateView(id)
+      const { payment } = viewOf(id)
       if (expected[id] === null) {
         expect(payment).toBeNull()
       } else {
@@ -248,9 +267,9 @@ describe('счёт, оплата и итог в состояниях', () => {
       }
     }
 
-    expect(getStateView('new').payment?.label).toBe('Счёт не выставлен')
-    expect(getStateView('invoice_issued').payment?.label).toBe('Ожидает оплаты')
-    expect(getStateView('paid').payment?.label).toBe('Оплачен 20 декабря')
+    expect(viewOf('new').payment?.label).toBe('Счёт не выставлен')
+    expect(viewOf('invoice_issued').payment?.label).toBe('Ожидает оплаты')
+    expect(viewOf('paid').payment?.label).toBe(`Оплачен ${TODAY}`)
   })
 
   it('итог, число подобранных позиций и подпись зависят от состояния', () => {
@@ -268,7 +287,7 @@ describe('счёт, оплата и итог в состояниях', () => {
     }
 
     for (const id of STATE_IDS) {
-      const view = getStateView(id)
+      const view = viewOf(id)
       expect(view.totalLabel).toBe(labels[id])
       expect(view.totalKopecks).toBe(labels[id] === null ? null : 13178600)
       expect(view.totalCount).toBe(10)
@@ -278,33 +297,33 @@ describe('счёт, оплата и итог в состояниях', () => {
       )
     }
 
-    expect(getStateView('in_progress').totalNote).toBe('В итог входят только подобранные позиции.')
-    expect(getStateView('new').totalNote).toContain('Итог появится после подбора')
-    expect(getStateView('cancelled').totalNote).toContain('не осталось позиций')
+    expect(viewOf('in_progress').totalNote).toBe('В итог входят только подобранные позиции.')
+    expect(viewOf('new').totalNote).toContain('Итог появится после подбора')
+    expect(viewOf('cancelled').totalNote).toContain('не осталось позиций')
   })
 
   it('цены: срок действия до счёта, фиксация и срок оплаты — после', () => {
     for (const id of ['in_progress', 'approval_failed', 'approval_replacement', 'invoice_forming'] as const) {
-      expect(getStateView(id).priceValidity).toBe('Цены действительны до 21 декабря, 10:40')
+      expect(viewOf(id).priceValidity).toBe(`Цены действительны до ${PRICE_UNTIL}`)
     }
 
-    expect(getStateView('new').priceValidity).toBe('Цены зафиксируем после подбора')
-    expect(getStateView('invoice_issued').priceValidity).toBe(
-      'Цены зафиксированы · оплатить до 21 декабря, 11:30',
+    expect(viewOf('new').priceValidity).toBe('Цены зафиксируем после подбора')
+    expect(viewOf('invoice_issued').priceValidity).toBe(
+      `Цены зафиксированы · оплатить до ${PAY_UNTIL}`,
     )
-    expect(getStateView('paid').priceValidity).toContain('оплачено 20 декабря, 12:20')
-    expect(getStateView('shipped').priceValidity).toBe('Цены зафиксированы · счёт оплачен')
-    expect(getStateView('closed').priceValidity).toBe('Цены зафиксированы · заявка закрыта')
-    expect(getStateView('cancelled').priceValidity).toBe('Счёт не выставлялся')
+    expect(viewOf('paid').priceValidity).toContain(`оплачено ${TODAY_TIME}`)
+    expect(viewOf('shipped').priceValidity).toBe('Цены зафиксированы · счёт оплачен')
+    expect(viewOf('closed').priceValidity).toBe('Цены зафиксированы · заявка закрыта')
+    expect(viewOf('cancelled').priceValidity).toBe('Счёт не выставлялся')
   })
 
   it('менять и удалять позиции можно только до выставления счёта', () => {
     for (const id of ['new', 'in_progress', 'approval_failed', 'approval_replacement', 'invoice_forming'] as const) {
-      expect(getStateView(id).itemsEditable).toBe(true)
+      expect(viewOf(id).itemsEditable).toBe(true)
     }
 
     for (const id of ['invoice_issued', 'paid', 'shipped', 'closed', 'cancelled'] as const) {
-      expect(getStateView(id).itemsEditable).toBe(false)
+      expect(viewOf(id).itemsEditable).toBe(false)
     }
   })
 })
@@ -312,41 +331,41 @@ describe('счёт, оплата и итог в состояниях', () => {
 describe('предупреждения и требуемые действия', () => {
   it('предупреждение показывается вместо «ничего не требуется»', () => {
     for (const id of STATE_IDS) {
-      const view = getStateView(id)
+      const view = viewOf(id)
       expect(Boolean(view.action) || Boolean(view.idleNote)).toBe(true)
       expect(Boolean(view.action) && Boolean(view.idleNote)).toBe(false)
     }
   })
 
   it('требуют внимания только согласование и оплата выставленного счёта', () => {
-    const withAction = STATE_IDS.filter((id) => getStateView(id).action !== null)
+    const withAction = STATE_IDS.filter((id) => viewOf(id).action !== null)
 
     expect(withAction).toEqual(['approval_failed', 'approval_replacement', 'invoice_issued'])
   })
 
   it('предупреждение о согласовании называет проблемную позицию и что с ней сделать', () => {
-    const failed = getStateView('approval_failed').action
+    const failed = viewOf('approval_failed').action
     expect(failed?.tone).toBe('attention')
     expect(failed?.title).toBe('Согласуйте позицию 10')
     expect(failed?.text).toContain('не удалось подобрать товар')
     expect(failed?.text).toContain('измените количество или удалите позицию')
 
-    const replacement = getStateView('approval_replacement').action
+    const replacement = viewOf('approval_replacement').action
     expect(replacement?.tone).toBe('attention')
     expect(replacement?.title).toBe('Согласуйте позицию 10')
     expect(replacement?.text).toContain('предложена замена')
     expect(replacement?.text).toContain('примите изменение или удалите позицию')
   })
 
-  it('после выставления счёта покупателю напоминают оплатить до 21 декабря, 11:30', () => {
-    const action = getStateView('invoice_issued').action
+  it('после выставления счёта покупателю напоминают оплатить в течение 48 часов', () => {
+    const action = viewOf('invoice_issued').action
     expect(action?.tone).toBe('primary')
-    expect(action?.title).toBe('Оплатите счёт до 21 декабря, 11:30')
+    expect(action?.title).toBe(`Оплатите счёт до ${PAY_UNTIL}`)
     expect(action?.text).toContain('После поступления оплаты отгрузим заказ')
 
-    expect(getStateView('invoice_issued').summary).toContain('11:30')
-    expect(getStateView('paid').summary).toContain('12:20')
-    expect(getStateView('paid').action).toBeNull()
+    expect(viewOf('invoice_issued').summary).toContain(PAY_UNTIL)
+    expect(viewOf('paid').summary).toContain(TODAY_TIME)
+    expect(viewOf('paid').action).toBeNull()
   })
 })
 
@@ -356,7 +375,7 @@ describe('действия покупателя меняют состояние 
       type: 'accept_replacement',
       itemId: 10,
     })
-    const view = getStateView('approval_replacement', model)
+    const view = viewOf('approval_replacement', model)
 
     expect(view.orderStatus).toBe('invoice_forming')
     expect(view.statusName).toBe('Формирование счёта')
@@ -370,7 +389,7 @@ describe('действия покупателя меняют состояние 
     expect(view.totalKopecks).toBe(13427600)
     expect(view.totalNote).toContain('все 10 позиций')
     expect(view.summary).toContain('Подбор завершён')
-    expect(view.priceValidity).toBe('Цены действительны до 21 декабря, 10:40')
+    expect(view.priceValidity).toBe(`Цены действительны до ${PRICE_UNTIL}`)
     expect(activeIndex(view)).toBe(3)
   })
 
@@ -379,7 +398,7 @@ describe('действия покупателя меняют состояние 
       type: 'delete_item',
       itemId: 10,
     })
-    const view = getStateView('approval_replacement', model)
+    const view = viewOf('approval_replacement', model)
 
     expect(view.orderStatus).toBe('invoice_forming')
     expect(view.action).toBeNull()
@@ -397,7 +416,7 @@ describe('действия покупателя меняют состояние 
       itemId: 10,
       quantity: 6,
     })
-    const view = getStateView('approval_failed', model)
+    const view = viewOf('approval_failed', model)
     const changed = model.items.find((item) => item.id === 10)
 
     expect(changed?.status).toBe('sourcing')
@@ -419,7 +438,7 @@ describe('действия покупателя меняют состояние 
     for (let id = 1; id <= 10; id += 1) {
       model = applyAction(model, { type: 'delete_item', itemId: id })
     }
-    const view = getStateView('in_progress', model)
+    const view = viewOf('in_progress', model)
 
     expect(view.orderStatus).toBe('cancelled')
     expect(view.statusName).toBe('Отменена')
@@ -447,7 +466,7 @@ describe('действия покупателя меняют состояние 
     for (let id = 1; id <= 9; id += 1) {
       model = applyAction(model, { type: 'delete_item', itemId: id })
     }
-    const view = getStateView('invoice_forming', model)
+    const view = viewOf('invoice_forming', model)
 
     expect(model.items.find((item) => item.id === 10)?.status).toBe('removed_by_manager')
     expect(view.orderStatus).toBe('cancelled')
@@ -458,12 +477,12 @@ describe('действия покупателя меняют состояние 
   })
 
   it('после выставления счёта действия покупателя не меняют экран', () => {
-    const before = getStateView('invoice_issued')
+    const before = viewOf('invoice_issued')
     const model = getFixtureModel('invoice_issued')
 
     expect(applyAction(model, { type: 'delete_item', itemId: 1 })).toBe(model)
     expect(applyAction(model, { type: 'change_quantity', itemId: 10, quantity: 5 })).toBe(model)
     expect(applyAction(model, { type: 'accept_replacement', itemId: 10 })).toBe(model)
-    expect(getStateView('invoice_issued', model)).toEqual(before)
+    expect(viewOf('invoice_issued', model)).toEqual(before)
   })
 })

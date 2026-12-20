@@ -1,4 +1,17 @@
 import { baseItems, order, replacementOffer, requestedOnlyItems } from './order'
+import { formatWorkingDays, groupItemsByShippingEta } from './shipping'
+import {
+  addHours,
+  addWorkingDays,
+  formatDateLong,
+  formatDayMonth,
+  formatDayMonthRange,
+  formatDayMonthTime,
+  formatShortDateTime,
+  formatTime,
+  INVOICE_PAY_HOURS,
+  PRICE_VALID_HOURS,
+} from './time'
 import {
   countMatched,
   deriveOrderStatus,
@@ -90,6 +103,8 @@ export interface InvoiceView {
 export interface StateView {
   /** Подпись выбранного демо-состояния (для переключателя). */
   label: string
+  /** Дата создания заявки — момент открытия страницы. */
+  createdLabel: string
   orderStatus: OrderStatus
   statusName: string
   headline: string
@@ -136,35 +151,6 @@ const ACTIVE_STAGE: Record<OrderStatus, number> = {
   cancelled: 7,
 }
 
-const REACHED_META: Record<OrderStatus, readonly string[]> = {
-  new: ['20.12, 09:15'],
-  in_progress: ['20.12, 09:15', '20 декабря'],
-  approval: ['20.12, 09:15', '20 декабря', 'ваше решение'],
-  invoice_forming: ['20.12, 09:15', '20 декабря', '20 декабря', '20 декабря'],
-  invoice_issued: ['20.12, 09:15', '20 декабря', '20 декабря', '20 декабря', '20.12, 11:30'],
-  paid: ['20.12, 09:15', '20 декабря', '20 декабря', '20 декабря', '20.12, 11:30', '20.12, 12:20'],
-  shipped: [
-    '20.12, 09:15',
-    '20 декабря',
-    '20 декабря',
-    '20 декабря',
-    '20.12, 11:30',
-    '20.12, 12:20',
-    '29 декабря',
-  ],
-  closed: [
-    '20.12, 09:15',
-    '20 декабря',
-    '20 декабря',
-    '20 декабря',
-    '20.12, 11:30',
-    '20.12, 12:20',
-    '29 декабря',
-    '30 декабря',
-  ],
-  cancelled: [],
-}
-
 function isApprovalSkipped(status: OrderStatus, flags: OrderFlags): boolean {
   return !flags.approvalRequired && (status === 'cancelled' || ACTIVE_STAGE[status] > 2)
 }
@@ -174,23 +160,26 @@ function stageMeta(
   status: OrderStatus,
   flags: OrderFlags,
   approvalSkipped: boolean,
+  now: Date,
 ): string {
   if (index === 2 && approvalSkipped) return 'не требовалось'
 
+  const reached = index === 0 ? formatShortDateTime(now) : formatDayMonth(now)
+
   if (status === 'cancelled') {
-    if (index === 0) return '20.12, 09:15'
-    if (index === 1 && flags.started) return '20 декабря'
-    if (index === 2 && flags.approvalRequired) return '20 декабря'
+    if (index === 0) return reached
+    if (index === 1 && flags.started) return reached
+    if (index === 2 && flags.approvalRequired) return reached
     return ''
   }
 
   const activeIndex = ACTIVE_STAGE[status]
   if (index > activeIndex) return ''
   if (index === 2 && status === 'approval') return 'ваше решение'
-  return REACHED_META[status][index] ?? ''
+  return reached
 }
 
-export function buildStages(status: OrderStatus, flags: OrderFlags): StageView[] {
+export function buildStages(status: OrderStatus, flags: OrderFlags, now: Date): StageView[] {
   const activeIndex = ACTIVE_STAGE[status]
   const cancelled = status === 'cancelled'
   const approvalSkipped = isApprovalSkipped(status, flags)
@@ -213,7 +202,7 @@ export function buildStages(status: OrderStatus, flags: OrderFlags): StageView[]
     return {
       id: def.id,
       title,
-      meta: stageMeta(index, status, flags, approvalSkipped),
+      meta: stageMeta(index, status, flags, approvalSkipped, now),
       done,
       active: index === activeIndex,
       skipped,
@@ -254,18 +243,8 @@ function approvalAction(items: OrderItem[]): ActionView {
   }
 }
 
-const PAY_INVOICE_ACTION: ActionView = {
-  tone: 'primary',
-  title: 'Оплатите счёт до 21 декабря, 11:30',
-  text: 'Скачайте счёт и оплатите его по реквизитам из документа. После поступления оплаты отгрузим заказ.',
-}
-
-const SHIPPING_BEFORE_PAYMENT =
-  '2–3 рабочих дня после оплаты по большинству позиций, 5–7 рабочих дней — по трубам DN160 и обратному клапану.'
-
 const PAYMENT_NONE: PaymentView = { tone: 'none', label: 'Счёт не выставлен' }
 const PAYMENT_AWAITING: PaymentView = { tone: 'awaiting', label: 'Ожидает оплаты' }
-const PAYMENT_PAID: PaymentView = { tone: 'paid', label: 'Оплачен 20 декабря' }
 
 const INVOICE_READY_STATUSES: OrderStatus[] = [
   'invoice_issued',
@@ -291,7 +270,43 @@ function invoiceUnavailableReason(status: OrderStatus): string | null {
   }
 }
 
-export function buildView(model: OrderModel, label?: string): StateView {
+/** Группы сроков отгрузки по позициям; текст собирается из данных, без списков товаров. */
+function describeShippingEta(groups: ReturnType<typeof groupItemsByShippingEta>): string {
+  return groups
+    .map((group) => `${formatWorkingDays(group.minDays, group.maxDays)} (${group.count} поз.)`)
+    .join('; ')
+}
+
+function shippingTerms(items: OrderItem[]): string {
+  const groups = groupItemsByShippingEta(items)
+
+  if (groups.length === 0) return 'Срок отгрузки рассчитаем после подбора товаров.'
+  if (groups.length === 1 && groups[0].count === items.length) {
+    return `${formatWorkingDays(groups[0].minDays, groups[0].maxDays)} после оплаты по всем позициям.`
+  }
+  return `После оплаты: ${describeShippingEta(groups)}.`
+}
+
+function shippingByItems(items: OrderItem[], now: Date): string {
+  const groups = groupItemsByShippingEta(items)
+
+  if (groups.length === 0) return 'Срок отгрузки рассчитаем после подбора товаров.'
+
+  const ranges = groups.map((group) => ({
+    range: formatDayMonthRange(
+      addWorkingDays(now, group.minDays),
+      addWorkingDays(now, group.maxDays),
+    ),
+    count: group.count,
+  }))
+
+  if (ranges.length === 1 && ranges[0].count === items.length) {
+    return `${ranges[0].range} по всем позициям.`
+  }
+  return `${ranges.map((entry) => `${entry.range} (${entry.count} поз.)`).join('; ')}.`
+}
+
+export function buildView(model: OrderModel, now: Date, label?: string): StateView {
   const { items, flags } = model
   const status = deriveOrderStatus(items, flags)
   const matched = countMatched(items)
@@ -301,6 +316,18 @@ export function buildView(model: OrderModel, label?: string): StateView {
   const problemCount = items.filter((item) => requiresCustomerAction(item.status)).length
 
   const invoiceAvailable = INVOICE_READY_STATUSES.includes(status)
+  const createdLabel = formatDateLong(now)
+  const nowDay = formatDayMonth(now)
+  const nowDayTime = formatDayMonthTime(now)
+  const priceUntil = formatDayMonthTime(addHours(now, PRICE_VALID_HOURS))
+  const payUntil = formatDayMonthTime(addHours(now, INVOICE_PAY_HOURS))
+  const paidLabel = `Оплачен ${nowDay}`
+  const paymentPaid: PaymentView = { tone: 'paid', label: paidLabel }
+  const payInvoiceAction: ActionView = {
+    tone: 'primary',
+    title: `Оплатите счёт до ${payUntil}`,
+    text: 'Скачайте счёт и оплатите его по реквизитам из документа. После поступления оплаты отгрузим заказ.',
+  }
 
   let headline: string
   let summary: string
@@ -315,7 +342,7 @@ export function buildView(model: OrderModel, label?: string): StateView {
   switch (status) {
     case 'new':
       headline = 'Новая заявка'
-      summary = 'Заявка создана 20 декабря в 09:15 и ждёт, когда менеджер возьмёт её в работу.'
+      summary = `Заявка создана ${nowDayTime} и ждёт, когда менеджер возьмёт её в работу.`
       idleNote = 'От вас ничего не требуется. Цены зафиксируем после подбора.'
       totalNote = 'Итог появится после подбора товаров.'
       priceValidity = 'Цены зафиксируем после подбора'
@@ -328,7 +355,7 @@ export function buildView(model: OrderModel, label?: string): StateView {
       idleNote = 'От вас ничего не требуется. Счёт появится здесь, когда менеджер завершит подбор.'
       totalLabel = 'Предварительная сумма'
       totalNote = 'В итог входят только подобранные позиции.'
-      priceValidity = 'Цены действительны до 21 декабря, 10:40'
+      priceValidity = `Цены действительны до ${priceUntil}`
       shipping = 'Срок отгрузки рассчитаем после подбора товаров.'
       break
 
@@ -339,7 +366,7 @@ export function buildView(model: OrderModel, label?: string): StateView {
       totalLabel = 'Предварительная сумма'
       totalNote =
         'Позиции, требующие согласования, в итог не входят. После вашего решения сумма пересчитается.'
-      priceValidity = 'Цены действительны до 21 декабря, 10:40'
+      priceValidity = `Цены действительны до ${priceUntil}`
       shipping = 'Срок отгрузки подтвердим после согласования позиций.'
       break
 
@@ -354,53 +381,52 @@ export function buildView(model: OrderModel, label?: string): StateView {
         matched === total
           ? `В счёт войдут все ${total} ${posTotal}. Менеджер может применить скидку при формировании.`
           : `В счёт войдут только подобранные позиции — ${matched} из ${total}. Менеджер может применить скидку при формировании.`
-      priceValidity = 'Цены действительны до 21 декабря, 10:40'
-      shipping = SHIPPING_BEFORE_PAYMENT
+      priceValidity = `Цены действительны до ${priceUntil}`
+      shipping = shippingTerms(items)
       break
 
     case 'invoice_issued':
       headline = 'Счёт выставлен — ожидает оплаты'
-      summary = `Счёт ${order.invoice.number} выставлен 20 декабря в 11:30 на ${matched} из ${total} ${posTotal}. Цены зафиксированы, оплатить счёт нужно до 21 декабря, 11:30.`
-      action = PAY_INVOICE_ACTION
+      summary = `Счёт ${order.invoice.number} выставлен ${nowDayTime} на ${matched} из ${total} ${posTotal}. Цены зафиксированы, оплатить счёт нужно до ${payUntil}.`
+      action = payInvoiceAction
       payment = PAYMENT_AWAITING
       totalLabel = 'К оплате по счёту'
       totalNote = `Счёт ${order.invoice.number} включает ${matched} из ${total} ${posTotal}.`
-      priceValidity = 'Цены зафиксированы · оплатить до 21 декабря, 11:30'
-      shipping = SHIPPING_BEFORE_PAYMENT
+      priceValidity = `Цены зафиксированы · оплатить до ${payUntil}`
+      shipping = shippingTerms(items)
       break
 
     case 'paid':
       headline = 'Оплата получена'
-      summary = `Платёж по счёту ${order.invoice.number} поступил 20 декабря в 12:20. Готовим заказ к отгрузке.`
+      summary = `Платёж по счёту ${order.invoice.number} поступил ${nowDayTime}. Готовим заказ к отгрузке.`
       idleNote = 'От вас ничего не требуется. Сообщим, когда заказ передадут в доставку.'
-      payment = PAYMENT_PAID
+      payment = paymentPaid
       totalLabel = 'Оплачено по счёту'
       totalNote = `Счёт ${order.invoice.number} включает ${matched} из ${total} ${posTotal}.`
-      priceValidity = 'Цены зафиксированы · оплачено 20 декабря, 12:20'
-      shipping =
-        '22–23 декабря по большинству позиций, 25–29 декабря по трубам DN160 и обратному клапану.'
+      priceValidity = `Цены зафиксированы · оплачено ${nowDayTime}`
+      shipping = shippingByItems(items, now)
       break
 
     case 'shipped':
       headline = 'Заявка отгружена'
-      summary = `Заказ передан в доставку 29 декабря. Счёт ${order.invoice.number} оплачен 20 декабря.`
+      summary = `Заказ передан в доставку ${nowDay}. Счёт ${order.invoice.number} оплачен ${nowDay}.`
       idleNote = 'От вас ничего не требуется. Ожидайте доставку.'
-      payment = PAYMENT_PAID
+      payment = paymentPaid
       totalLabel = 'Оплачено по счёту'
       totalNote = `Счёт ${order.invoice.number} включает ${matched} из ${total} ${posTotal}.`
       priceValidity = 'Цены зафиксированы · счёт оплачен'
-      shipping = 'Заказ передан в доставку 29 декабря.'
+      shipping = `Заказ передан в доставку ${nowDay}.`
       break
 
     case 'closed':
       headline = 'Заявка закрыта'
-      summary = `Заявка закрыта 30 декабря: заказ отгружен 29 декабря, счёт ${order.invoice.number} оплачен.`
+      summary = `Заявка закрыта ${nowDay}: заказ отгружен ${nowDay}, счёт ${order.invoice.number} оплачен.`
       idleNote = 'От вас ничего не требуется.'
-      payment = PAYMENT_PAID
+      payment = paymentPaid
       totalLabel = 'Оплачено по счёту'
       totalNote = `Счёт ${order.invoice.number} включает ${matched} из ${total} ${posTotal}.`
       priceValidity = 'Цены зафиксированы · заявка закрыта'
-      shipping = 'Заказ передан в доставку 29 декабря.'
+      shipping = `Заказ передан в доставку ${nowDay}.`
       break
 
     case 'cancelled':
@@ -417,11 +443,12 @@ export function buildView(model: OrderModel, label?: string): StateView {
 
   return {
     label: label ?? ORDER_STATUS_LABELS[status],
+    createdLabel,
     orderStatus: status,
     statusName: ORDER_STATUS_LABELS[status],
     headline,
     summary,
-    stages: buildStages(status, flags),
+    stages: buildStages(status, flags, now),
     payment,
     action,
     idleNote,
@@ -515,8 +542,13 @@ export function getFixtureModel(id: StateId): OrderModel {
 
 /**
  * View для демо-состояния или для изменённой покупателем модели.
- * Второй аргумент нужен, чтобы отрисовать текущую модель под выбранной вкладкой.
+ * Второй аргумент нужен, чтобы отрисовать текущую модель под выбранной вкладкой,
+ * третий — момент открытия страницы, от которого считаются все даты и сроки.
  */
-export function getStateView(id: StateId, model: OrderModel = getFixtureModel(id)): StateView {
-  return buildView(model, DEMO_LABELS[id])
+export function getStateView(
+  id: StateId,
+  model: OrderModel = getFixtureModel(id),
+  now: Date,
+): StateView {
+  return buildView(model, now, DEMO_LABELS[id])
 }

@@ -42,7 +42,7 @@ function changeQuantity(itemId: number, quantity: number) {
     <main class="page">
       <div class="page__head">
         <h1 class="page__title">Заявка № {{ order.number }}</h1>
-        <p class="page__meta">от 20 декабря 2026 · {{ order.payer.name }}</p>
+        <p class="page__meta">от {{ view.createdLabel }} · {{ order.payer.name }}</p>
       </div>
 
       <DemoInline :model-value="stateId" :states="states" @update:model-value="setState" />

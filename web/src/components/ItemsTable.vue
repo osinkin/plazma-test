@@ -2,10 +2,10 @@
 import { computed, reactive } from 'vue'
 import type { OrderItem } from '../domain/types'
 import { formatQuantity, formatRub } from '../domain/money'
+import { formatShippingEta } from '../domain/shipping'
 import {
   ITEM_STATUS_LABELS,
   describeItemChange,
-  formatShippingEta,
   isDeleted,
   isQuantityEditable,
   statusClass,
