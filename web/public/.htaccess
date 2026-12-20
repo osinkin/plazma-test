@@ -1,0 +1,11 @@
+# Запрет индексации прототипа всеми краулерами.
+# Дублирует robots.txt и meta robots в index.html на уровне HTTP-заголовков:
+# работает даже для PDF-счёта и ассетов, которые краулеры могут запросить напрямую.
+
+<IfModule mod_headers.c>
+  Header set X-Robots-Tag "noindex, nofollow, noarchive, nosnippet, noimageindex"
+</IfModule>
+
+<IfModule mod_alias.c>
+  RedirectMatch 404 (?i)/\.git
+</IfModule>

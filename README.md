@@ -5,7 +5,7 @@
 можно скачать. Покупатель может принять замену, изменить количество в подборе или
 удалить позицию — пока счёт не выставлен.
 
-- **Демо:** `<вставьте URL хостинга после публикации>`
+- **Демо:** https://test-task.osinkin-family.ru
 - **Репозиторий:** https://github.com/osinkin/plazma-test
 - **Скриншоты:** [в работе](docs/screenshots/desktop-in-progress.png) ·
   [согласование: замена](docs/screenshots/desktop-approval-replacement.png) ·
@@ -141,6 +141,7 @@ git push origin v1.0.0
    - `assets/` (JS и CSS с хешами)
    - `favicon.svg`
    - `materials/invoice-demo.pdf`
+   - `robots.txt` и `.htaccess` (запрет индексации, см. ниже)
 3. Если собираете локально без GitHub: `cd web && npm ci && npm run build`, затем
    загрузите содержимое `web/dist/`.
 4. Никаких правил rewrite/SSR не требуется: страница одна, а состояние задаётся
@@ -152,11 +153,30 @@ git push origin v1.0.0
      изменение» переводит заявку в «Формирование счёта» с итогом 134 276,00 ₽;
    - `?state=invoice_issued` даёт скачать `invoice-DEMO-853933.pdf` (проверьте, что
      хостинг отдаёт `.pdf` с корректным `Content-Type` и без «Hotlink protection»).
-6. Впишите адрес демо в начало этого README.
+6. Адрес демо — https://test-task.osinkin-family.ru — уже указан в начале README.
 
 GitHub Pages и автодеплой на сторонние платформы не подключаются: демо должно
 открываться на хостинге заказчика. Папка `dist/` в git не хранится (см. `.gitignore`)
 — её собирает CI или локальный `npm run build`.
+
+### Запрет индексации
+
+Прототип закрыт от индексации всеми доступными способами:
+
+- `<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">`
+  и такие же теги для `googlebot`, `googlebot-news`, `yandex`, `yandexbot` в
+  `web/index.html`;
+- `web/public/robots.txt` с `User-agent: *` / `Disallow: /` (копируется в корень
+  сборки);
+- `web/public/.htaccess` — HTTP-заголовок `X-Robots-Tag: noindex, nofollow, noarchive,
+  nosnippet, noimageindex` на все ответы, включая PDF и ассеты (нужен Apache с
+  `mod_headers`; если хостинг на nginx, добавьте в конфигурацию сайта
+  `add_header X-Robots-Tag "noindex, nofollow, noarchive, nosnippet, noimageindex" always;`).
+
+После загрузки проверьте: `https://test-task.osinkin-family.ru/robots.txt` отдаёт
+`Disallow: /`, а в заголовках ответа главной есть `X-Robots-Tag`. Дополнительно можно
+добавить домен в Яндекс.Вебмастер и Google Search Console и запретить индексацию в
+их настройках — как страховку на случай, если сервер не применит `.htaccess`.
 
 ## Демо-состояния
 
@@ -275,6 +295,8 @@ web/                      прототип: Vue 3 + Vite + TypeScript
     data/order.json       данные заявки
     styles/main.css       стили и адаптив
   public/materials/       invoice-demo.pdf
+  public/robots.txt       запрет индексации для всех краулеров
+  public/.htaccess        X-Robots-Tag noindex для всех ответов (Apache)
 ```
 
 ## Серверная часть (предложение)
