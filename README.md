@@ -44,7 +44,7 @@
     значения). Новое количество у «Не удалось подобрать» возвращает позицию в подбор,
     и заявка снова становится «В работе».
 - Если есть позиция, требующая решения покупателя, под шкалой этапов показывается
-  жёлтое предупреждение с конкретным действием. Кнопки «Написать менеджеру» нет.
+  жёлтое предупреждение с конкретным действием.
 - Считает итог только по позициям «Подобрано»: **131 786,00 ₽** (9 из 10). Позиции
   без цены не показываются как 0 ₽ — у них «—», и в итог они не входят.
 - Учебная замена для позиции 10: аналог 2 шт. по 1 245,00 ₽ вместо 4 запрошенных.
@@ -170,13 +170,43 @@ GitHub Pages и автодеплой на сторонние платформы 
   сборки);
 - `web/public/.htaccess` — HTTP-заголовок `X-Robots-Tag: noindex, nofollow, noarchive,
   nosnippet, noimageindex` на все ответы, включая PDF и ассеты (нужен Apache с
-  `mod_headers`; если хостинг на nginx, добавьте в конфигурацию сайта
-  `add_header X-Robots-Tag "noindex, nofollow, noarchive, nosnippet, noimageindex" always;`).
+  `mod_headers`; в Caddy `.htaccess` не действует — см. ниже).
 
-После загрузки проверьте: `https://test-task.osinkin-family.ru/robots.txt` отдаёт
-`Disallow: /`, а в заголовках ответа главной есть `X-Robots-Tag`. Дополнительно можно
-добавить домен в Яндекс.Вебмастер и Google Search Console и запретить индексацию в
-их настройках — как страховку на случай, если сервер не применит `.htaccess`.
+### Caddy
+
+На хостинге проект сейчас обслуживает Caddy (`Server: Caddy`), поэтому `.htaccess`
+не применяется, а сам файл Caddy отдаёт как обычный текст. Добавьте в блок сайта
+заголовок `X-Robots-Tag` и скройте служебные файлы:
+
+```caddyfile
+test-task.osinkin-family.ru {
+	root * /var/www/test-task.osinkin-family.ru
+
+	header {
+		X-Robots-Tag "noindex, nofollow, noarchive, nosnippet, noimageindex"
+	}
+
+	file_server {
+		hide .htaccess .git .DS_Store
+	}
+}
+```
+
+Готовый пример — [docs/caddy/Caddyfile.example](docs/caddy/Caddyfile.example).
+Примените конфигурацию (`caddy reload --config /etc/caddy/Caddyfile` или перезапуск
+службы) и проверьте заголовки:
+
+```bash
+curl -sI https://test-task.osinkin-family.ru/ | grep -i x-robots-tag
+# X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex
+curl -sI https://test-task.osinkin-family.ru/materials/invoice-demo.pdf | grep -i x-robots-tag
+curl -sI https://test-task.osinkin-family.ru/.htaccess   # 404 — файл скрыт
+```
+
+`robots.txt` (`Disallow: /`) и мета-теги `robots` / `googlebot` / `yandex` уже
+раздаются из сборки и работают на Caddy без настроек. Дополнительно можно добавить
+домен в Яндекс.Вебмастер и Google Search Console и запретить индексацию в их
+настройках — как страховку на случай, если заголовок не применится.
 
 ## Демо-состояния
 
@@ -345,8 +375,7 @@ web/                      прототип: Vue 3 + Vite + TypeScript
 
 ## Использование AI
 
-Прототип собран в паре с AI-агентом (OpenCode) под управлением автора: агент
-предлагал варианты, писал код и тесты, снимал скриншоты и проверял вёрстку; решения
+Прототип собран в паре с AI-агентом (OpenCode) под управлением автора; решения
 по объёму, статусам, терминам, данным, вёрстке и деплою приняты и подтверждены
 автором по ходу работы и зафиксированы в `GLOSSARY.md`, ADR и этом README. Данные и
 суммы проверены тестами, а не приняты на слово.

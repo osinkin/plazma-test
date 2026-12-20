@@ -1,0 +1,25 @@
+# Пример Caddyfile для статического прототипа кабинета покупателя.
+#
+# Что делает:
+#  - отдаёт содержимое web/dist (index.html, assets/, materials/, robots.txt);
+#  - запрещает индексацию на уровне HTTP-заголовков: X-Robots-Tag получают
+#    все ответы, включая PDF-счёт и ассеты (поисковики читают его даже у файлов,
+#    которые не являются HTML);
+#  - прячет .htaccess (он нужен только Apache) и служебные файлы;
+#  - сам выдаёт HTTPS-сертификат (автоматический HTTPS Caddy).
+#
+# Замените root на путь, куда загружены файлы из архива plazma-test-cabinet-dist.zip.
+
+test-task.osinkin-family.ru {
+	root * /var/www/test-task.osinkin-family.ru
+
+	# meta robots в index.html и robots.txt (Disallow: /) уже лежат в web/dist;
+	# X-Robots-Tag дублирует их для не-HTML ответов и 404.
+	header {
+		X-Robots-Tag "noindex, nofollow, noarchive, nosnippet, noimageindex"
+	}
+
+	file_server {
+		hide .htaccess .git .DS_Store
+	}
+}
