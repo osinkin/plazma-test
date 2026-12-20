@@ -182,11 +182,9 @@ function saveQuantity(item: OrderItem) {
         </template>
         <template v-else-if="item.status === 'replacement'">
           <span class="item__sum-value num">{{ formatRub(item.lineTotalKopecks ?? 0) }}</span>
-          <span class="item__sum-note">не входит в итог до принятия</span>
         </template>
         <template v-else>
           <span class="item__dash">—</span>
-          <span class="item__sum-note">не входит в итог</span>
         </template>
       </div>
 
