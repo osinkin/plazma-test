@@ -24,7 +24,7 @@ defineProps<{ view: StateView }>()
       </div>
     </div>
 
-    <Stepper :stages="view.stages" />
+    <Stepper :stages="view.stages" :cancelled="view.orderStatus === 'cancelled'" />
 
     <div v-if="view.action" class="action" :class="`action--${view.action.tone}`">
       <p class="action__title">{{ view.action.title }}</p>

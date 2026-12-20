@@ -475,6 +475,24 @@ input {
   font-style: italic;
 }
 
+/* В отменённой заявке этот этап так и не был пройден — показываем его серым. */
+.stepper--cancelled .stepper__item--skipped::before {
+  background: var(--line);
+}
+
+.stepper--cancelled .stepper__item--skipped .stepper__dot {
+  background: var(--card);
+  border-color: #cbd5e1;
+}
+
+.stepper--cancelled .stepper__item--skipped .stepper__title {
+  color: var(--muted);
+}
+
+.stepper--cancelled .stepper__item--skipped .stepper__meta {
+  color: var(--muted);
+}
+
 .stepper__item--active .stepper__dot {
   background: var(--accent);
   border-color: var(--accent);
@@ -542,11 +560,6 @@ input {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(240px, 0.8fr);
   margin-top: 16px;
   overflow: hidden;
-}
-
-/* У отменённой заявки блока счёта нет — сводка занимает две колонки. */
-.summary--no-cta {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
 }
 
 .summary__cell {

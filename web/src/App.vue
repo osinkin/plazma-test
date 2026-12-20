@@ -49,7 +49,7 @@ function changeQuantity(itemId: number, quantity: number) {
 
       <StatusPanel :view="view" />
 
-      <SummaryStrip :view="view" />
+      <SummaryStrip v-if="view.orderStatus !== 'cancelled'" :view="view" />
 
       <ItemsTable
         :key="`${stateId}-${resetToken}`"

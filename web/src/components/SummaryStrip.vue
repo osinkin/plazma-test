@@ -7,11 +7,7 @@ defineProps<{ view: StateView }>()
 </script>
 
 <template>
-  <section
-    class="card summary"
-    :class="{ 'summary--no-cta': view.orderStatus === 'cancelled' }"
-    aria-label="Сводка по заявке"
-  >
+  <section class="card summary" aria-label="Сводка по заявке">
     <div class="summary__cell summary__total">
       <template v-if="view.totalKopecks !== null">
         <p class="summary__label">{{ view.totalLabel }}</p>
@@ -33,7 +29,7 @@ defineProps<{ view: StateView }>()
       </div>
     </dl>
 
-    <div v-if="view.orderStatus !== 'cancelled'" class="summary__cell summary__cta">
+    <div class="summary__cell summary__cta">
       <a
         v-if="view.invoice.available"
         class="btn btn--primary btn--block"

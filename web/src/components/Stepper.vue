@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { StageView } from '../domain/states'
 
-defineProps<{ stages: StageView[] }>()
+defineProps<{ stages: StageView[]; cancelled?: boolean }>()
 </script>
 
 <template>
-  <ol class="stepper">
+  <ol class="stepper" :class="{ 'stepper--cancelled': cancelled }">
     <li
       v-for="stage in stages"
       :key="stage.id"
