@@ -95,7 +95,8 @@ export interface StateView {
   headline: string
   summary: string
   stages: StageView[]
-  payment: PaymentView
+  /** null — бейдж оплаты не показывается (отменённая заявка). */
+  payment: PaymentView | null
   action: ActionView | null
   idleNote: string | null
   invoice: InvoiceView
@@ -120,7 +121,7 @@ const STAGE_DEFS = [
   { id: 'invoice_issued', title: 'Счёт выставлен' },
   { id: 'paid', title: 'Оплачена' },
   { id: 'shipped', title: 'Отгружено' },
-  { id: 'closed', title: 'Закрыта / Отменена' },
+  { id: 'closed', title: 'Закрыта' },
 ] as const
 
 const ACTIVE_STAGE: Record<OrderStatus, number> = {
@@ -207,14 +208,7 @@ export function buildStages(status: OrderStatus, flags: OrderFlags): StageView[]
       done = index < activeIndex && !skipped
     }
 
-    const title =
-      def.id === 'closed'
-        ? status === 'closed'
-          ? 'Закрыта'
-          : status === 'cancelled'
-            ? 'Отменена'
-            : def.title
-        : def.title
+    const title = def.id === 'closed' && cancelled ? 'Отменена' : def.title
 
     return {
       id: def.id,
@@ -316,7 +310,7 @@ export function buildView(model: OrderModel, label?: string): StateView {
   let totalNote: string
   let priceValidity: string
   let shipping: string
-  let payment: PaymentView = PAYMENT_NONE
+  let payment: PaymentView | null = PAYMENT_NONE
 
   switch (status) {
     case 'new':
@@ -417,6 +411,7 @@ export function buildView(model: OrderModel, label?: string): StateView {
       totalNote = 'В заявке не осталось позиций — счёт не выставлялся, итога нет.'
       priceValidity = 'Счёт не выставлялся'
       shipping = 'Отгрузка не планируется.'
+      payment = null
       break
   }
 

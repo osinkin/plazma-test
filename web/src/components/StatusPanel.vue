@@ -18,7 +18,7 @@ defineProps<{ view: StateView }>()
         <span class="statusname" :class="`statusname--${statusClass(view.orderStatus)}`">
           {{ view.statusName }}
         </span>
-        <span class="paybadge" :class="`paybadge--${view.payment.tone}`">
+        <span v-if="view.payment" class="paybadge" :class="`paybadge--${view.payment.tone}`">
           {{ view.payment.label }}
         </span>
       </div>

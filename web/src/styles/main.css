@@ -454,17 +454,25 @@ input {
   color: var(--muted);
 }
 
-.stepper__item--done::before {
+.stepper__item--done::before,
+.stepper__item--skipped::before {
   background: var(--accent);
 }
 
-.stepper__item--done .stepper__dot {
+.stepper__item--done .stepper__dot,
+.stepper__item--skipped .stepper__dot {
   background: var(--accent);
   border-color: var(--accent);
 }
 
-.stepper__item--done .stepper__title {
+.stepper__item--done .stepper__title,
+.stepper__item--skipped .stepper__title {
   color: var(--text);
+}
+
+/* Пропущенное согласование выглядит как пройденный этап, но остаётся курсивом. */
+.stepper__item--skipped .stepper__title {
+  font-style: italic;
 }
 
 .stepper__item--active .stepper__dot {
@@ -475,22 +483,6 @@ input {
 
 .stepper__item--active .stepper__title {
   color: var(--accent-ink);
-}
-
-.stepper__item--skipped .stepper__dot {
-  border-style: dashed;
-  border-color: #cbd5e1;
-  background: transparent;
-}
-
-.stepper__item--skipped .stepper__title {
-  color: #94a3b8;
-  font-weight: 500;
-  font-style: italic;
-}
-
-.stepper__item--skipped .stepper__meta {
-  color: #94a3b8;
 }
 
 .stepper__item--danger .stepper__dot {
@@ -550,6 +542,11 @@ input {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(240px, 0.8fr);
   margin-top: 16px;
   overflow: hidden;
+}
+
+/* У отменённой заявки блока счёта нет — сводка занимает две колонки. */
+.summary--no-cta {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
 }
 
 .summary__cell {

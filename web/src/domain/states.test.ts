@@ -152,7 +152,7 @@ describe('шкала из 8 статусов', () => {
       'Счёт выставлен',
       'Оплачена',
       'Отгружено',
-      'Закрыта / Отменена',
+      'Закрыта',
     ])
 
     expect(getStateView('in_progress').stages[0].meta).toBe('20.12, 09:15')
@@ -236,17 +236,21 @@ describe('счёт, оплата и итог в состояниях', () => {
       paid: 'paid',
       shipped: 'paid',
       closed: 'paid',
-      cancelled: 'none',
+      cancelled: null,
     } as const
 
     for (const id of STATE_IDS) {
       const { payment } = getStateView(id)
-      expect(payment.tone).toBe(expected[id])
+      if (expected[id] === null) {
+        expect(payment).toBeNull()
+      } else {
+        expect(payment?.tone).toBe(expected[id])
+      }
     }
 
-    expect(getStateView('new').payment.label).toBe('Счёт не выставлен')
-    expect(getStateView('invoice_issued').payment.label).toBe('Ожидает оплаты')
-    expect(getStateView('paid').payment.label).toBe('Оплачен 20 декабря')
+    expect(getStateView('new').payment?.label).toBe('Счёт не выставлен')
+    expect(getStateView('invoice_issued').payment?.label).toBe('Ожидает оплаты')
+    expect(getStateView('paid').payment?.label).toBe('Оплачен 20 декабря')
   })
 
   it('итог, число подобранных позиций и подпись зависят от состояния', () => {
@@ -426,7 +430,7 @@ describe('действия покупателя меняют состояние 
     expect(view.totalNote).toContain('итога нет')
     expect(view.action).toBeNull()
     expect(view.idleNote).not.toBeNull()
-    expect(view.payment.tone).toBe('none')
+    expect(view.payment).toBeNull()
     expect(view.invoice.available).toBe(false)
     expect(view.itemsEditable).toBe(false)
 
