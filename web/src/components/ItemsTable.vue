@@ -41,14 +41,6 @@ function canAct(item: OrderItem): boolean {
   return props.editable && !isDeleted(item)
 }
 
-function offerMeta(item: OrderItem): string {
-  const parts: string[] = []
-  if (item.supplierSku) parts.push(`Артикул ${item.supplierSku}`)
-  if (item.shippingEta) parts.push(`Отгрузка: ${item.shippingEta}`)
-  else parts.push('Срок отгрузки подтвердит менеджер')
-  return parts.join(' · ')
-}
-
 function draftRaw(item: OrderItem): string {
   return item.id in drafts ? drafts[item.id] : String(item.quantity)
 }
@@ -95,10 +87,11 @@ function saveQuantity(item: OrderItem) {
       <span>Запрошено</span>
       <span>Подобрано</span>
       <span>Статус</span>
+      <span>Отгрузка</span>
       <span class="is-num">Кол-во</span>
       <span class="is-num">Цена</span>
       <span class="is-num">Сумма</span>
-      <span>Действия</span>
+      <span class="is-center">Действия</span>
     </div>
 
     <article v-for="item in items" :key="item.id" class="item" :class="rowClass(item)">
@@ -111,7 +104,9 @@ function saveQuantity(item: OrderItem) {
       <div class="item__offer">
         <template v-if="item.supplierName">
           <p class="item__name item__name--offer">{{ item.supplierName }}</p>
-          <p class="item__meta">{{ offerMeta(item) }}</p>
+          <p v-if="item.supplierSku" class="item__meta">
+            Артикул: <span class="item__sku">{{ item.supplierSku }}</span>
+          </p>
         </template>
         <span v-else class="item__dash" aria-label="Товар ещё не подобран">—</span>
       </div>
@@ -130,6 +125,12 @@ function saveQuantity(item: OrderItem) {
         >
           {{ describeItemChange(item) }}
         </p>
+      </div>
+
+      <div class="item__shipping">
+        <span class="cell-label">Отгрузка</span>
+        <span v-if="item.shippingEta" class="item__shipping-value">{{ item.shippingEta }}</span>
+        <span v-else class="item__dash" aria-label="Срок отгрузки не рассчитан">—</span>
       </div>
 
       <div class="item__qty">

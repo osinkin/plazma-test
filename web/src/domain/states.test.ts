@@ -274,6 +274,7 @@ describe('счёт, оплата и итог в состояниях', () => {
       )
     }
 
+    expect(getStateView('in_progress').totalNote).toBe('В итог входят только подобранные позиции.')
     expect(getStateView('new').totalNote).toContain('Итог появится после подбора')
     expect(getStateView('cancelled').totalNote).toContain('не осталось позиций')
   })
