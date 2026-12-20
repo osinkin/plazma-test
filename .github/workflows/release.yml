@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Сборка и релизный архив
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node.js 22 с кэшем npm
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Установка зависимостей
+        run: npm ci
+
+      - name: Тесты
+        run: npm test
+
+      - name: Сборка (typecheck + Vite)
+        run: npm run build
+
+      - name: Упаковка web/dist в zip
+        run: |
+          cd dist
+          zip -r ../plazma-test-cabinet-dist.zip .
+
+      - name: Публикация GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" web/plazma-test-cabinet-dist.zip --clobber
+          else
+            gh release create "$TAG" web/plazma-test-cabinet-dist.zip \
+              --title "$TAG" \
+              --generate-notes
+          fi
+
+      - name: Архив для ручного запуска
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: plazma-test-cabinet-dist
+          path: web/plazma-test-cabinet-dist.zip
+          if-no-files-found: error
+          retention-days: 14
