@@ -2,7 +2,7 @@
 import { order } from '../domain/order'
 import { invoiceFileName, invoiceHref, supplier } from '../domain/invoice'
 
-defineProps<{ invoiceAvailable: boolean }>()
+defineProps<{ invoiceAvailable: boolean; invoiceReason: string | null }>()
 </script>
 
 <template>
@@ -69,10 +69,7 @@ defineProps<{ invoiceAvailable: boolean }>()
           </dl>
           <p class="req__note">{{ order.invoice.note }}</p>
         </template>
-        <p v-else class="req__empty">
-          Счёт ещё не выставлен. Он появится здесь, когда менеджер закончит подбор и сформирует
-          документ.
-        </p>
+        <p v-else class="req__empty">{{ invoiceReason }}</p>
       </article>
     </div>
   </section>

@@ -9,8 +9,10 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * Счёт — снимок подобранных позиций на момент выставления.
- * Перевыставление (например, после подбора оставшейся позиции)
- * создаёт новый Invoice, а не меняет старый: покупатель уже мог его скачать.
+ *
+ * По заявке выставляется ровно один счёт и только тогда, когда подбор завершён:
+ * нет позиций «Подбирается» и «Предложена замена», а все проблемные позиции
+ * приняты или удалены. Цены в счёте зафиксированы, срок оплаты ограничен 24 часами.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'invoice')]
@@ -21,8 +23,8 @@ class Invoice
     #[ORM\Column]
     private ?int $id = null;
 
-    #[ORM\ManyToOne(targetEntity: Order::class, inversedBy: 'invoices')]
-    #[ORM\JoinColumn(nullable: false)]
+    #[ORM\OneToOne(targetEntity: Order::class, inversedBy: 'invoice')]
+    #[ORM\JoinColumn(nullable: false, unique: true)]
     private Order $order;
 
     #[ORM\Column(length: 32, unique: true)]
@@ -31,13 +33,17 @@ class Invoice
     #[ORM\Column]
     private int $totalKopecks;
 
-    /** Позиции, вошедшие в счёт. Позиции вне счёта в него не входят и не тарифицируются. */
+    /** Позиции, вошедшие в счёт (только «Подобрано»). Остальные не тарифицируются. */
     #[ORM\ManyToMany(targetEntity: OrderItem::class)]
     #[ORM\JoinTable(name: 'invoice_item')]
     private Collection $items;
 
     #[ORM\Column]
     private \DateTimeImmutable $issuedAt;
+
+    /** Срок оплаты счёта: issuedAt + 24 часа. После него счёт не «сгорает» автоматически. */
+    #[ORM\Column]
+    private \DateTimeImmutable $payUntil;
 
     /** Закрытый путь к PDF в объектном хранилище; публичной ссылки нет. */
     #[ORM\Column(length: 255)]
@@ -55,6 +61,11 @@ class Invoice
         return $this->id;
     }
 
+    public function getOrder(): Order
+    {
+        return $this->order;
+    }
+
     public function getNumber(): string
     {
         return $this->number;
@@ -68,6 +79,11 @@ class Invoice
     public function getIssuedAt(): \DateTimeImmutable
     {
         return $this->issuedAt;
+    }
+
+    public function getPayUntil(): \DateTimeImmutable
+    {
+        return $this->payUntil;
     }
 
     public function getFileKey(): string

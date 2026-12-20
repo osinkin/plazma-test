@@ -1,35 +1,30 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useOrder } from './composables/useOrder'
-import { asRequestedOnly, countMatched, order, sumLineTotals } from './domain/order'
-import type { PricingView } from './domain/pricing'
+import { order } from './domain/order'
 import StatusPanel from './components/StatusPanel.vue'
+import SummaryStrip from './components/SummaryStrip.vue'
 import ItemsTable from './components/ItemsTable.vue'
-import SummaryCard from './components/SummaryCard.vue'
-import HowToPay from './components/HowToPay.vue'
 import Requisites from './components/Requisites.vue'
 import DemoSwitcher from './components/DemoSwitcher.vue'
 import DemoInline from './components/DemoInline.vue'
 import MobileBar from './components/MobileBar.vue'
 
-const { stateId, view, setState, states } = useOrder()
+const { stateId, model, view, setState, dispatch, resetToken, states } = useOrder()
 
-const items = computed(() =>
-  view.value.itemsMode === 'requested' ? order.items.map(asRequestedOnly) : order.items,
-)
+const items = computed(() => model.value.items)
 
-const pricing = computed<PricingView | null>(() => {
-  const label = view.value.totalLabel
-  if (!label) return null
+function acceptReplacement(itemId: number) {
+  dispatch({ type: 'accept_replacement', itemId })
+}
 
-  return {
-    totalKopecks: sumLineTotals(items.value),
-    matchedCount: countMatched(items.value),
-    totalCount: items.value.length,
-    label,
-    note: view.value.totalNote,
-  }
-})
+function removeItem(itemId: number) {
+  dispatch({ type: 'delete_item', itemId })
+}
+
+function changeQuantity(itemId: number, quantity: number) {
+  dispatch({ type: 'change_quantity', itemId, quantity })
+}
 </script>
 
 <template>
@@ -47,28 +42,28 @@ const pricing = computed<PricingView | null>(() => {
     <main class="page">
       <div class="page__head">
         <h1 class="page__title">Заявка № {{ order.number }}</h1>
-        <p class="page__meta">от 17 декабря 2026 · {{ order.payer.name }}</p>
+        <p class="page__meta">от 20 декабря 2026 · {{ order.payer.name }}</p>
       </div>
 
       <DemoInline :model-value="stateId" :states="states" @update:model-value="setState" />
 
       <StatusPanel :view="view" />
 
-      <div class="layout">
-        <div class="layout__main">
-          <ItemsTable :items="items" :clarify-item-id="view.clarifyItemId" />
-        </div>
+      <SummaryStrip :view="view" />
 
-        <aside class="layout__side">
-          <SummaryCard :view="view" :pricing="pricing" />
-          <HowToPay
-            :invoice-available="view.invoice.available"
-            :paid="view.payment.tone === 'paid'"
-          />
-        </aside>
-      </div>
+      <ItemsTable
+        :key="`${stateId}-${resetToken}`"
+        :items="items"
+        :editable="view.itemsEditable"
+        @accept="acceptReplacement"
+        @remove="removeItem"
+        @change-quantity="changeQuantity"
+      />
 
-      <Requisites :invoice-available="view.invoice.available" />
+      <Requisites
+        :invoice-available="view.invoice.available"
+        :invoice-reason="view.invoice.unavailableReason"
+      />
     </main>
 
     <footer class="footer">
@@ -78,7 +73,7 @@ const pricing = computed<PricingView | null>(() => {
       <p class="footer__meta">Заявка № {{ order.number }} · {{ order.payer.name }}</p>
     </footer>
 
-    <MobileBar :view="view" :total-kopecks="pricing?.totalKopecks ?? null" />
+    <MobileBar :view="view" />
     <DemoSwitcher :model-value="stateId" :states="states" @update:model-value="setState" />
   </div>
 </template>

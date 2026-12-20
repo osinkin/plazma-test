@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { getStateView, type StateId } from '../domain/states'
+import { getDemoLabel, type StateId } from '../domain/states'
 
 defineProps<{ modelValue: StateId; states: StateId[] }>()
 const emit = defineEmits<{ (event: 'update:modelValue', value: StateId): void }>()
@@ -18,7 +18,7 @@ const emit = defineEmits<{ (event: 'update:modelValue', value: StateId): void }>
         :aria-pressed="id === modelValue"
         @click="emit('update:modelValue', id)"
       >
-        {{ getStateView(id).label }}
+        {{ getDemoLabel(id) }}
       </button>
     </div>
   </div>

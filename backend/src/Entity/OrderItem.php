@@ -24,6 +24,17 @@ class OrderItem
     #[ORM\Column(length: 500)]
     private string $clientName;
 
+    /** Сколько покупатель запросил изначально. Не меняется. */
+    #[ORM\Column]
+    private int $requestedQuantity;
+
+    /**
+     * Текущее количество: запрошенное, изменённое покупателем в подборе
+     * или предложенное поставщиком в замене.
+     */
+    #[ORM\Column]
+    private int $quantity;
+
     /** Товар поставщика; null, пока позиция не подобрана. */
     #[ORM\Column(length: 500, nullable: true)]
     private ?string $supplierName = null;
@@ -31,16 +42,17 @@ class OrderItem
     #[ORM\Column(length: 64, nullable: true)]
     private ?string $supplierSku = null;
 
-    #[ORM\Column]
-    private int $quantity;
-
     #[ORM\Column(length: 16)]
     private string $unit;
 
+    /**
+     * Цена предложения. У замены и у подобранной позиции заполнена,
+     * но в итог и счёт входит только позиция со статусом Matched.
+     */
     #[ORM\Column(nullable: true)]
     private ?int $unitPriceKopecks = null;
 
-    /** Сумма по позиции фиксируется в момент подбора, чтобы не пересчитывалась при смене цены. */
+    /** Сумма по позиции фиксируется в момент подбора. */
     #[ORM\Column(nullable: true)]
     private ?int $lineTotalKopecks = null;
 
@@ -52,11 +64,7 @@ class OrderItem
     private ?int $shippingEtaMaxDays = null;
 
     #[ORM\Column(enumType: ItemStatus::class, length: 32)]
-    private ItemStatus $status = ItemStatus::Pending;
-
-    /** Вопрос покупателю, когда status = needs_clarification. */
-    #[ORM\Column(type: 'text', nullable: true)]
-    private ?string $clarificationRequest = null;
+    private ItemStatus $status = ItemStatus::Sourcing;
 
     public function getId(): ?int
     {
@@ -68,6 +76,16 @@ class OrderItem
         return $this->clientName;
     }
 
+    public function getRequestedQuantity(): int
+    {
+        return $this->requestedQuantity;
+    }
+
+    public function getQuantity(): int
+    {
+        return $this->quantity;
+    }
+
     public function getSupplierName(): ?string
     {
         return $this->supplierName;
@@ -76,11 +94,6 @@ class OrderItem
     public function getSupplierSku(): ?string
     {
         return $this->supplierSku;
-    }
-
-    public function getQuantity(): int
-    {
-        return $this->quantity;
     }
 
     public function getUnit(): string
@@ -103,8 +116,13 @@ class OrderItem
         return $this->status;
     }
 
-    public function isPending(): bool
+    public function isMatched(): bool
     {
-        return $this->status === ItemStatus::Pending;
+        return $this->status === ItemStatus::Matched;
+    }
+
+    public function isDeleted(): bool
+    {
+        return $this->status->isDeleted();
     }
 }

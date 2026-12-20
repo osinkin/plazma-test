@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { getStateView, type StateId } from '../domain/states'
+import { getDemoLabel, type StateId } from '../domain/states'
 
 defineProps<{ modelValue: StateId; states: StateId[] }>()
 const emit = defineEmits<{ (event: 'update:modelValue', value: StateId): void }>()
@@ -16,7 +16,7 @@ const open = ref(false)
       :aria-expanded="open"
       @click="open = !open"
     >
-      Состояния · {{ getStateView(modelValue).label }}
+      Состояния · {{ getDemoLabel(modelValue) }}
     </button>
 
     <div class="demo__panel">
@@ -31,7 +31,7 @@ const open = ref(false)
           :aria-pressed="id === modelValue"
           @click="emit('update:modelValue', id)"
         >
-          {{ getStateView(id).label }}
+          {{ getDemoLabel(id) }}
         </button>
       </div>
     </div>

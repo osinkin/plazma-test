@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Domain\StatusTransitions;
+use App\Enum\ItemStatus;
 use App\Enum\OrderStatus;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
@@ -30,9 +32,6 @@ class Order
     #[ORM\JoinColumn(nullable: true)]
     private ?Buyer $payer = null;
 
-    #[ORM\Column(enumType: OrderStatus::class, length: 32)]
-    private OrderStatus $status = OrderStatus::Received;
-
     /** Все суммы — в копейках целыми числами. */
     #[ORM\Column(length: 3)]
     private string $currency = 'RUB';
@@ -44,16 +43,29 @@ class Order
     #[ORM\OneToMany(targetEntity: OrderItem::class, mappedBy: 'order')]
     private Collection $items;
 
-    /** @var Collection<int, Invoice> */
-    #[ORM\OneToMany(targetEntity: Invoice::class, mappedBy: 'order')]
-    private Collection $invoices;
+    /**
+     * Счёт по заявке ровно один: пока он не выставлен — null.
+     * Счёт выставляется только после завершения подбора и согласования.
+     */
+    #[ORM\OneToOne(targetEntity: Invoice::class, mappedBy: 'order')]
+    private ?Invoice $invoice = null;
 
-    /** Срок оплаты, который показывается покупателю в баннере действия. */
+    /** Момент, когда менеджер начал подбор: пока null, заявка «Новая». */
     #[ORM\Column(nullable: true)]
-    private ?\DateTimeImmutable $paymentDeadline = null;
+    private ?\DateTimeImmutable $sourcingStartedAt = null;
+
+    /**
+     * Флаг «согласование требовалось»: нужен шкале статусов, чтобы отличить
+     * пройденное согласование от пропущенного («не требовалось»).
+     */
+    #[ORM\Column]
+    private bool $approvalRequired = false;
 
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $shippedAt = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $closedAt = null;
 
     public function getId(): ?int
     {
@@ -75,9 +87,25 @@ class Order
         return $this->payer ?? $this->buyer;
     }
 
+    /**
+     * Статус не хранится отдельным полем, а выводится из позиций и флагов.
+     * Это исключает рассинхрон между статусом и составом заявки.
+     */
     public function getStatus(): OrderStatus
     {
-        return $this->status;
+        $itemStatuses = [];
+        foreach ($this->items as $item) {
+            $itemStatuses[] = $item->getStatus();
+        }
+
+        return StatusTransitions::derive(
+            $itemStatuses,
+            $this->sourcingStartedAt !== null,
+            $this->invoice !== null,
+            $this->invoice?->isPaid() ?? false,
+            $this->shippedAt !== null,
+            $this->closedAt !== null,
+        );
     }
 
     public function getCreatedAt(): \DateTimeImmutable
@@ -91,27 +119,62 @@ class Order
         return $this->items;
     }
 
-    /** @return Collection<int, Invoice> */
-    public function getInvoices(): Collection
+    public function getInvoice(): ?Invoice
     {
-        return $this->invoices;
+        return $this->invoice;
     }
 
-    /** Действующий счёт — последний выставленный по заявке. */
-    public function getCurrentInvoice(): ?Invoice
+    public function getSourcingStartedAt(): ?\DateTimeImmutable
     {
-        $last = $this->invoices->last();
-
-        return $last === false ? null : $last;
+        return $this->sourcingStartedAt;
     }
 
-    public function getPaymentDeadline(): ?\DateTimeImmutable
+    public function isApprovalRequired(): bool
     {
-        return $this->paymentDeadline;
+        return $this->approvalRequired;
     }
 
     public function getShippedAt(): ?\DateTimeImmutable
     {
         return $this->shippedAt;
+    }
+
+    public function getClosedAt(): ?\DateTimeImmutable
+    {
+        return $this->closedAt;
+    }
+
+    /**
+     * Можно ли выставлять счёт: подбор завершён, проблемных позиций нет,
+     * есть хотя бы одна подобранная позиция и счёт ещё не выставлен.
+     */
+    public function canFormInvoice(): bool
+    {
+        if ($this->invoice !== null) {
+            return false;
+        }
+
+        $itemStatuses = [];
+        foreach ($this->items as $item) {
+            $itemStatuses[] = $item->getStatus();
+        }
+
+        return StatusTransitions::canFormInvoice($itemStatuses);
+    }
+
+    /**
+     * После выставления счёта состав заморожен навсегда: возврат позиции
+     * в подбор потребовал бы перевыставления, а счёт по условию один.
+     *
+     * @return list<ItemStatus>
+     */
+    public function getItemStatuses(): array
+    {
+        $statuses = [];
+        foreach ($this->items as $item) {
+            $statuses[] = $item->getStatus();
+        }
+
+        return $statuses;
     }
 }

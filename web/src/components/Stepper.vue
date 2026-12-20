@@ -13,6 +13,8 @@ defineProps<{ stages: StageView[] }>()
       :class="{
         'stepper__item--done': stage.done,
         'stepper__item--active': stage.active,
+        'stepper__item--skipped': stage.skipped,
+        'stepper__item--danger': stage.danger,
       }"
       :aria-current="stage.active ? 'step' : undefined"
     >

@@ -4,38 +4,132 @@ declare(strict_types=1);
 
 namespace App\Domain;
 
+use App\Enum\ItemStatus;
 use App\Enum\OrderStatus;
 
 /**
- * Разрешённые переходы статуса обработки.
- * Оплата сюда не входит: она меняет только PaymentStatus у счёта,
- * а в OrderStatus отражается фактом перехода invoice_issued → paid
- * после подтверждения платежа.
+ * Правила статусов заявки.
+ *
+ * Статус заявки — не отдельная кнопка, а вывод из состава позиций и флагов.
+ * Действия покупателя меняют позиции, а статус пересчитывается.
  */
 final class StatusTransitions
 {
-    private const ALLOWED = [
-        OrderStatus::Received->value => [OrderStatus::Sourcing, OrderStatus::Cancelled],
-        OrderStatus::Sourcing->value => [OrderStatus::InvoiceIssued, OrderStatus::Cancelled],
-        OrderStatus::InvoiceIssued->value => [OrderStatus::Paid, OrderStatus::Cancelled],
-        OrderStatus::Paid->value => [OrderStatus::Shipped],
-        OrderStatus::Shipped->value => [],
-        OrderStatus::Cancelled->value => [],
+    /** Статусы, в которых покупатель ещё может менять состав заявки. */
+    private const EDITABLE = [
+        OrderStatus::New,
+        OrderStatus::InProgress,
+        OrderStatus::Approval,
+        OrderStatus::InvoiceForming,
     ];
 
-    public static function canMove(OrderStatus $from, OrderStatus $to): bool
-    {
-        return in_array($to, self::ALLOWED[$from->value], true);
+    /**
+     * Приоритет флагов важнее состава позиций: после выставления счёта
+     * состав заморожен, поэтому терминальные статусы не зависят от позиций.
+     *
+     * @param list<ItemStatus> $itemStatuses
+     */
+    public static function derive(
+        array $itemStatuses,
+        bool $sourcingStarted,
+        bool $invoiceIssued,
+        bool $paid,
+        bool $shipped,
+        bool $closed,
+    ): OrderStatus {
+        if ($closed) {
+            return OrderStatus::Closed;
+        }
+        if ($shipped) {
+            return OrderStatus::Shipped;
+        }
+        if ($paid) {
+            return OrderStatus::Paid;
+        }
+        if ($invoiceIssued) {
+            return OrderStatus::InvoiceIssued;
+        }
+
+        if ($itemStatuses === []) {
+            return OrderStatus::Cancelled;
+        }
+
+        $allDeleted = true;
+        $hasSourcing = false;
+
+        foreach ($itemStatuses as $status) {
+            if (!$status->isDeleted()) {
+                $allDeleted = false;
+            }
+            if ($status === ItemStatus::Sourcing) {
+                $hasSourcing = true;
+            }
+            if ($status->requiresCustomerAction()) {
+                return OrderStatus::Approval;
+            }
+        }
+
+        if ($allDeleted) {
+            return OrderStatus::Cancelled;
+        }
+        if ($hasSourcing) {
+            return $sourcingStarted ? OrderStatus::InProgress : OrderStatus::New;
+        }
+
+        return OrderStatus::InvoiceForming;
     }
 
     /**
-     * Счёт можно выставить, как только подобрана хотя бы одна позиция:
-     * остальные могут ещё находиться в подборе или на уточнении.
+     * Счёт формируется, когда нет позиций «Подбирается» и «Предложена замена»
+     * и есть хотя бы одна подобранная позиция. «Не удалось подобрать»
+     * и удалённые позиции счёт не блокируют: в него входят только «Подобрано».
      *
-     * @return list<OrderStatus>
+     * @param list<ItemStatus> $itemStatuses
      */
-    public static function targets(OrderStatus $from): array
+    public static function canFormInvoice(array $itemStatuses): bool
     {
-        return self::ALLOWED[$from->value];
+        $hasMatched = false;
+
+        foreach ($itemStatuses as $status) {
+            if ($status->blocksInvoiceFormation()) {
+                return false;
+            }
+            if ($status === ItemStatus::Matched) {
+                $hasMatched = true;
+            }
+        }
+
+        return $hasMatched;
+    }
+
+    /** Пока счёт не выставлен, покупатель может менять состав заявки. */
+    public static function buyerCanEdit(OrderStatus $orderStatus): bool
+    {
+        return in_array($orderStatus, self::EDITABLE, true);
+    }
+
+    public static function buyerCanAcceptReplacement(OrderStatus $orderStatus, ItemStatus $itemStatus): bool
+    {
+        return self::buyerCanEdit($orderStatus) && $itemStatus === ItemStatus::Replacement;
+    }
+
+    public static function buyerCanDelete(OrderStatus $orderStatus, ItemStatus $itemStatus): bool
+    {
+        return self::buyerCanEdit($orderStatus) && !$itemStatus->isDeleted();
+    }
+
+    public static function buyerCanChangeQuantity(OrderStatus $orderStatus, ItemStatus $itemStatus): bool
+    {
+        return self::buyerCanEdit($orderStatus) && $itemStatus->allowsQuantityEdit();
+    }
+
+    /** Счёт уже выставлен — дальше только оплата, отгрузка и закрытие. */
+    public static function invoiceIssued(OrderStatus $status): bool
+    {
+        return in_array(
+            $status,
+            [OrderStatus::InvoiceIssued, OrderStatus::Paid, OrderStatus::Shipped, OrderStatus::Closed],
+            true,
+        );
     }
 }

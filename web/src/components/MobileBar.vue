@@ -3,7 +3,7 @@ import { formatRub } from '../domain/money'
 import { invoiceFileName, invoiceHref } from '../domain/invoice'
 import type { StateView } from '../domain/states'
 
-defineProps<{ view: StateView; totalKopecks: number | null }>()
+defineProps<{ view: StateView }>()
 </script>
 
 <template>
@@ -11,7 +11,8 @@ defineProps<{ view: StateView; totalKopecks: number | null }>()
     <div class="mobilebar__sum">
       <span class="mobilebar__label">{{ view.totalLabel ?? 'Итог' }}</span>
       <span class="mobilebar__value">
-        {{ totalKopecks !== null ? formatRub(totalKopecks) : 'после подбора' }}
+        <template v-if="view.totalKopecks !== null">{{ formatRub(view.totalKopecks) }}</template>
+        <template v-else>{{ view.orderStatus === 'cancelled' ? '—' : 'после подбора' }}</template>
       </span>
     </div>
     <a

@@ -1,5 +1,14 @@
 import { computed, ref } from 'vue'
-import { DEFAULT_STATE, getStateView, isStateId, STATE_IDS, type StateId } from '../domain/states'
+import {
+  DEFAULT_STATE,
+  getFixtureModel,
+  getStateView,
+  isStateId,
+  STATE_IDS,
+  type StateId,
+} from '../domain/states'
+import { applyAction, type OrderAction } from '../domain/workflow'
+import type { OrderModel } from '../domain/types'
 
 function readStateFromUrl(): StateId {
   const fromUrl = new URLSearchParams(window.location.search).get('state')
@@ -7,21 +16,30 @@ function readStateFromUrl(): StateId {
 }
 
 /**
- * Единственный источник состояния экрана — параметр ?state=.
- * Pinia и роутер здесь не нужны: экран один, состояний шесть.
+ * Состояние экрана: выбранное демо-состояние из ?state= и его рабочая копия.
+ * Действия покупателя меняют только копию в памяти; переключение демо-состояния
+ * (в том числе повторный клик по активному) сбрасывает её к фикстуре.
  */
 export function useOrder() {
   const stateId = ref<StateId>(readStateFromUrl())
-  const view = computed(() => getStateView(stateId.value))
+  const model = ref<OrderModel>(getFixtureModel(stateId.value))
+  const view = computed(() => getStateView(stateId.value, model.value))
+  /** Меняется при каждом переключении демо-состояния, чтобы сбросить несохранённые вводы. */
+  const resetToken = ref(0)
 
   function setState(next: StateId) {
-    if (next === stateId.value) return
     stateId.value = next
+    model.value = getFixtureModel(next)
+    resetToken.value += 1
 
     const url = new URL(window.location.href)
     url.searchParams.set('state', next)
     window.history.replaceState({}, '', url)
   }
 
-  return { stateId, view, setState, states: STATE_IDS }
+  function dispatch(action: OrderAction) {
+    model.value = applyAction(model.value, action)
+  }
+
+  return { stateId, model, view, setState, dispatch, resetToken, states: STATE_IDS }
 }
