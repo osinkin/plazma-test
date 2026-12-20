@@ -5,6 +5,7 @@ import { formatQuantity, formatRub } from '../domain/money'
 import {
   ITEM_STATUS_LABELS,
   describeItemChange,
+  formatShippingEta,
   isDeleted,
   isQuantityEditable,
   statusClass,
@@ -86,7 +87,7 @@ function saveQuantity(item: OrderItem) {
       <span>№</span>
       <span>Запрошено</span>
       <span>Подобрано</span>
-      <span>Статус</span>
+      <span class="is-center">Статус</span>
       <span>Отгрузка</span>
       <span class="is-num">Кол-во</span>
       <span class="is-num">Цена</span>
@@ -129,7 +130,9 @@ function saveQuantity(item: OrderItem) {
 
       <div class="item__shipping">
         <span class="cell-label">Отгрузка</span>
-        <span v-if="item.shippingEta" class="item__shipping-value">{{ item.shippingEta }}</span>
+        <span v-if="item.shippingEta" class="item__shipping-value">
+          {{ formatShippingEta(item.shippingEta) }}
+        </span>
         <span v-else class="item__dash" aria-label="Срок отгрузки не рассчитан">—</span>
       </div>
 

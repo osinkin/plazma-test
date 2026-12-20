@@ -105,6 +105,22 @@ export function sumMatchedTotals(items: OrderItem[]): number {
     .reduce((sum, item) => sum + (item.lineTotalKopecks ?? 0), 0)
 }
 
+/**
+ * Короткая запись срока отгрузки для колонки таблицы:
+ * «2-3 рабочих дня после оплаты» → «2–3 р. дня», «5-7 рабочих дней после оплаты» → «5–7 р. дней».
+ */
+export function formatShippingEta(eta: string | null): string | null {
+  if (!eta) return null
+
+  return eta
+    .replace(/\s+после оплаты/giu, '')
+    .replace(/рабочих дня/giu, 'р. дня')
+    .replace(/рабочих дней/giu, 'р. дней')
+    .replace(/рабочий день/giu, 'р. день')
+    .replace(/(\d)-(\d)/gu, '$1–$2')
+    .trim()
+}
+
 /** Пояснение под чипом статуса: что именно изменилось по сравнению с запросом. */
 export function describeItemChange(item: OrderItem): string | null {
   const parts: string[] = []
